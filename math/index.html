@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>棒棒糖店 - 數學小挑戰</title>
+  <style>
+    /* 紅白棒棒糖風格版面設定 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #ffe3e8 0%, #e0f4ff 100%);
+      padding: 20px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border-radius: 24px;
+      padding: 28px 24px;
+      box-shadow: 0 12px 32px rgba(255, 59, 92, 0.22);
+      border: 3px solid #ff5e78;
+      text-align: center;
+    }
+
+    h1 {
+      color: #d9264c;
+      font-size: 24px;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      color: #6c6380;
+      font-size: 14px;
+      margin-bottom: 20px;
+    }
+
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      background: #fff0f3;
+      padding: 10px 16px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+      color: #9e1f3a;
+      font-weight: bold;
+      font-size: 15px;
+    }
+
+    .question-box {
+      font-size: 36px;
+      font-weight: 900;
+      color: #2c2240;
+      background: #f5fbff;
+      border: 2px dashed #33b8ff;
+      border-radius: 18px;
+      padding: 24px 12px;
+      margin-bottom: 18px;
+    }
+
+    .answer-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    input[type="number"] {
+      flex: 1;
+      padding: 12px 14px;
+      font-size: 20px;
+      border: 2px solid #ff8fa3;
+      border-radius: 12px;
+      text-align: center;
+      outline: none;
+    }
+
+    input[type="number"]:focus {
+      border-color: #33b8ff;
+    }
+
+    button {
+      padding: 12px 20px;
+      font-size: 17px;
+      font-weight: bold;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      background: #ff3b5c;
+      color: #ffffff;
+      transition: transform 0.12s ease;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    .feedback {
+      min-height: 28px;
+      font-size: 16px;
+      font-weight: bold;
+      margin-bottom: 12px;
+    }
+
+    .ok {
+      color: #198754;
+    }
+
+    .err {
+      color: #d6336c;
+    }
+
+    .return-btn {
+      background: #33b8ff;
+      width: 100%;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>棒棒糖店 數學小測驗</h1>
+    <p class="subtitle">完成 5 題加減乘除挑戰，就可以帶著得分回到小鎮喔！</p>
+
+    <div class="status-bar">
+      <span id="progress-text">第 1 / 5 題</span>
+      <span id="score-text">得分：0</span>
+    </div>
+
+    <div class="question-box" id="question-text">載入中...</div>
+
+    <div class="answer-row">
+      <input type="number" id="answer-input" placeholder="輸入答案" autocomplete="off" />
+      <button id="submit-btn">送出</button>
+    </div>
+
+    <div class="feedback" id="feedback-text"></div>
+    <button class="return-btn" id="return-btn" style="display: none;">回到糖果小鎮</button>
+  </div>
+
+  <script>
+    const TOTAL_QUESTIONS = 5;
+    let currentIndex = 0;
+    let score = 0;
+    let currentAnswer = 0;
+
+    const progressEl = document.getElementById("progress-text");
+    const scoreEl = document.getElementById("score-text");
+    const questionEl = document.getElementById("question-text");
+    const inputEl = document.getElementById("answer-input");
+    const submitBtn = document.getElementById("submit-btn");
+    const feedbackEl = document.getElementById("feedback-text");
+    const returnBtn = document.getElementById("return-btn");
+
+    // 隨機產生整數輔助函式
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    // 產生加減乘除題目（除法確保整除、減法避免負數）
+    function generateQuestion() {
+      const ops = ["+", "-", "×", "÷"];
+      const op = ops[randInt(0, ops.length - 1)];
+      let a = 0;
+      let b = 0;
+
+      if (op === "+") {
+        a = randInt(5, 30);
+        b = randInt(5, 30);
+        currentAnswer = a + b;
+      } else if (op === "-") {
+        a = randInt(15, 45);
+        b = randInt(1, a - 1);
+        currentAnswer = a - b;
+      } else if (op === "×") {
+        a = randInt(2, 9);
+        b = randInt(2, 9);
+        currentAnswer = a * b;
+      } else {
+        b = randInt(2, 9);
+        currentAnswer = randInt(2, 9);
+        a = b * currentAnswer;
+      }
+
+      questionEl.textContent = `${a} ${op} ${b} = ?`;
+      progressEl.textContent = `第 ${currentIndex + 1} / ${TOTAL_QUESTIONS} 題`;
+      inputEl.value = "";
+      inputEl.focus();
+    }
+
+    // 檢查答案並進入下一題
+    function checkAnswer() {
+      if (currentIndex >= TOTAL_QUESTIONS) return;
+      const raw = inputEl.value.trim();
+      if (raw === "") {
+        feedbackEl.textContent = "請先輸入數字答案喔！";
+        feedbackEl.className = "feedback err";
+        return;
+      }
+
+      const userAns = Number(raw);
+      if (userAns === currentAnswer) {
+        score += 1;
+        scoreEl.textContent = `得分：${score}`;
+        feedbackEl.textContent = "答對了！棒棒糖加一支～";
+        feedbackEl.className = "feedback ok";
+      } else {
+        feedbackEl.textContent = `答錯了，正確答案是 ${currentAnswer}`;
+        feedbackEl.className = "feedback err";
+      }
+
+      currentIndex += 1;
+      if (currentIndex < TOTAL_QUESTIONS) {
+        setTimeout(() => {
+          feedbackEl.textContent = "";
+          generateQuestion();
+        }, 700);
+      } else {
+        questionEl.textContent = `測驗完成！總分 ${score} / ${TOTAL_QUESTIONS}`;
+        submitBtn.disabled = true;
+        inputEl.disabled = true;
+        returnBtn.style.display = "block";
+      }
+    }
+
+    // 送出 postMessage 通知外層 3D 小鎮關閉視窗並顯示得分
+    returnBtn.addEventListener("click", () => {
+      window.parent.postMessage({ type: "game-cleared", score }, "*");
+    });
+
+    submitBtn.addEventListener("click", checkAnswer);
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") checkAnswer();
+    });
+
+    generateQuestion();
+  </script>
+</body>
+</html>

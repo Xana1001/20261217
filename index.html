@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 糖果小鎮 - CANDY甜點店與棒棒糖店</title>
+  <!-- 使用本機 importmap 指定 three 模組路徑，不連外網 CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./lib/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    /* 重置預設邊距並鎖定全螢幕，避免手機滑動捲動頁面 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1a1025;
+      font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+    }
+
+    /* 3D 畫布容器佔滿整個螢幕 */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* 進出店門時的黑幕轉場層 */
+    #fade-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: #000000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+      z-index: 20;
+    }
+
+    #fade-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 遊戲／數學測驗全螢幕 iframe 蓋在 3D 畫面上方 */
+    #game-iframe {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: none;
+      z-index: 30;
+      background: #000;
+    }
+
+    #game-iframe.visible {
+      display: block;
+    }
+
+    /* 畫面提示文字（桌機預設在下方中央） */
+    #prompt-text {
+      position: fixed;
+      left: 50%;
+      bottom: 32px;
+      transform: translateX(-50%);
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(35, 16, 52, 0.85);
+      color: #fff6fb;
+      border: 2px solid #ff77c8;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      box-shadow: 0 6px 20px rgba(255, 119, 200, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 15;
+      white-space: nowrap;
+    }
+
+    #prompt-text.show {
+      opacity: 1;
+    }
+
+    /* 畫面上方中央的過關橫幅 */
+    #clear-banner {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-120px);
+      padding: 14px 30px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #ff4fb8, #ff99d6);
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      box-shadow: 0 10px 28px rgba(255, 79, 184, 0.5);
+      border: 3px solid #fff0f8;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      white-space: nowrap;
+    }
+
+    #clear-banner.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    /* 手機版虛擬控制按鈕容器（桌機隱藏） */
+    #mobile-controls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 16;
+    }
+
+    /* 左下角方向鍵九宮格容器 */
+    #dpad {
+      position: fixed;
+      left: 22px;
+      bottom: 22px;
+      width: 156px;
+      height: 156px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .dir-btn {
+      background: rgba(42, 22, 62, 0.78);
+      border: 2px solid rgba(255, 145, 212, 0.85);
+      border-radius: 12px;
+      color: #ffffff;
+      font-size: 22px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    .dir-btn:active,
+    .dir-btn.pressed {
+      background: #ff66c4;
+      transform: scale(0.95);
+    }
+
+    /* 右下角圓形 E 開門按鈕 */
+    #btn-e {
+      position: fixed;
+      right: 26px;
+      bottom: 34px;
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #ff5ec4, #d9389c);
+      border: 3px solid #ffe6f5;
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 900;
+      box-shadow: 0 8px 22px rgba(255, 94, 196, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #btn-e:active,
+    #btn-e.pressed {
+      transform: scale(0.93);
+      background: #ff85d2;
+    }
+
+    /* 手機或小螢幕版面：顯示方向鍵與 E 鍵，提示文字改放畫面上方 */
+    @media (max-width: 900px), (pointer: coarse) {
+      #mobile-controls {
+        display: block;
+      }
+
+      #prompt-text {
+        top: 20px;
+        bottom: auto;
+        font-size: 16px;
+        padding: 8px 18px;
+      }
+
+      #clear-banner {
+        top: 68px;
+        font-size: 19px;
+        padding: 10px 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D 場景渲染容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 進出店門黑幕 -->
+  <div id="fade-overlay"></div>
+
+  <!-- 遊戲／數學測驗全螢幕 iframe -->
+  <iframe id="game-iframe" title="小鎮互動遊戲視窗"></iframe>
+
+  <!-- 提示文字 -->
+  <div id="prompt-text">按 E 開門</div>
+
+  <!-- 過關橫幅 -->
+  <div id="clear-banner">闖關完成！得分 0 / 3</div>
+
+  <!-- 手機觸控控制區 -->
+  <div id="mobile-controls">
+    <div id="dpad">
+      <div></div>
+      <button class="dir-btn" id="btn-up" aria-label="向上">↑</button>
+      <div></div>
+      <button class="dir-btn" id="btn-left" aria-label="向左">←</button>
+      <div></div>
+      <button class="dir-btn" id="btn-right" aria-label="向右">→</button>
+      <div></div>
+      <button class="dir-btn" id="btn-down" aria-label="向下">↓</button>
+      <div></div>
+    </div>
+    <button id="btn-e" aria-label="開門">E</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    // =========================================================
+    // 1. 初始化 Three.js 場景、相機與渲染器
+    // =========================================================
+    const container = document.getElementById("canvas-container");
+    const promptEl = document.getElementById("prompt-text");
+    const clearBannerEl = document.getElementById("clear-banner");
+    const fadeOverlayEl = document.getElementById("fade-overlay");
+    const gameIframeEl = document.getElementById("game-iframe");
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffd6eb); // 柔和糖果粉天空背景
+    scene.fog = new THREE.Fog(0xffd6eb, 28, 68);
+
+    const camera = new THREE.PerspectiveCamera(
+      60,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      150
+    );
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // =========================================================
+    // 2. 燈光設定（環境光 + 平行方向光與陰影）
+    // =========================================================
+    const hemiLight = new THREE.HemisphereLight(0xfff0f8, 0xff9ec7, 0.95);
+    hemiLight.position.set(0, 25, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    dirLight.position.set(14, 24, 16);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 70;
+    const d = 24;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // =========================================================
+    // 3. 40×40 粉色地板與十字道路
+    // =========================================================
+    const TOWN_SIZE = 40;
+    const HALF_TOWN = TOWN_SIZE / 2; // 20
+
+    const groundGeo = new THREE.BoxGeometry(TOWN_SIZE, 1, TOWN_SIZE);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0xff99cc,
+      roughness: 0.75
+    });
+    const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    groundMesh.position.set(0, -0.5, 0);
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // 十字道路材質（奶油白／淺米色道路）
+    const roadMat = new THREE.MeshStandardMaterial({
+      color: 0xfff5e4,
+      roughness: 0.85
+    });
+
+    // 東西向道路（沿 X 軸貫穿）
+    const roadEW = new THREE.Mesh(new THREE.BoxGeometry(TOWN_SIZE, 0.08, 4.4), roadMat);
+    roadEW.position.set(0, 0.04, 0);
+    roadEW.receiveShadow = true;
+    scene.add(roadEW);
+
+    // 南北向道路（沿 Z 軸貫穿）
+    const roadNS = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.08, TOWN_SIZE), roadMat);
+    roadNS.position.set(0, 0.04, 0);
+    roadNS.receiveShadow = true;
+    scene.add(roadNS);
+
+    // 道路中央虛線裝飾
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xffb3d9, roughness: 0.6 });
+    for (let i = -18; i <= 18; i += 3) {
+      if (Math.abs(i) < 2) continue;
+      const dashEW = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.09, 0.22), lineMat);
+      dashEW.position.set(i, 0.045, 0);
+      scene.add(dashEW);
+
+      const dashNS = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 1.4), lineMat);
+      dashNS.position.set(0, 0.045, i);
+      scene.add(dashNS);
+    }
+
+    // =========================================================
+    // 4. 碰撞箱管理（避免主角穿過房子）
+    // =========================================================
+    const colliders = []; // 每個元素：{ minX, maxX, minZ, maxZ }
+
+    function addBoxCollider(cx, cz, width, depth) {
+      colliders.push({
+        minX: cx - width / 2,
+        maxX: cx + width / 2,
+        minZ: cz - depth / 2,
+        maxZ: cz + depth / 2
+      });
+    }
+
+    // 建立霓虹招牌紋理輔助函式（使用 CanvasTexture）
+    function createNeonSignTexture(text, borderColor, textColor, glowColor) {
+      const signCanvas = document.createElement("canvas");
+      signCanvas.width = 1024;
+      signCanvas.height = 256;
+      const sCtx = signCanvas.getContext("2d");
+
+      sCtx.fillStyle = "#1b0b2e";
+      sCtx.fillRect(0, 0, signCanvas.width, signCanvas.height);
+
+      sCtx.strokeStyle = borderColor;
+      sCtx.lineWidth = 14;
+      sCtx.strokeRect(18, 18, signCanvas.width - 36, signCanvas.height - 36);
+
+      sCtx.font = "bold 104px 'Microsoft JhengHei', sans-serif";
+      sCtx.textAlign = "center";
+      sCtx.textBaseline = "middle";
+      sCtx.shadowColor = glowColor;
+      sCtx.shadowBlur = 32;
+      sCtx.fillStyle = textColor;
+      sCtx.fillText(text, signCanvas.width / 2, signCanvas.height / 2 + 6);
+
+      const tex = new THREE.CanvasTexture(signCanvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================
+    // 5. 共用商店建立函式（留出前門洞、裝上轉軸門與屋頂霓虹招牌）
+    // =========================================================
+    const shops = []; // 存放兩間可進入的店面資訊
+
+    function createEnterableShop(options) {
+      const {
+        name,
+        x,
+        z,
+        wallColor,
+        roofColor,
+        doorColor,
+        signText,
+        signBorder,
+        signTextColor,
+        signGlow,
+        targetUrl,
+        totalScore
+      } = options;
+
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      scene.add(group);
+
+      const shopW = 7.2;
+      const shopH = 4.2;
+      const shopD = 6.0;
+      const doorWidth = 1.8;
+      const doorHeight = 2.5;
+      const sideWallW = (shopW - doorWidth) / 2;
+
+      const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.5 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.4 });
+
+      // 後牆
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(shopW, shopH, 0.4), wallMat);
+      backWall.position.set(0, shopH / 2, -shopD / 2 + 0.2);
+      backWall.castShadow = true;
+      backWall.receiveShadow = true;
+      group.add(backWall);
+
+      // 左牆與右牆
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, shopH, shopD), wallMat);
+      leftWall.position.set(-shopW / 2 + 0.2, shopH / 2, 0);
+      leftWall.castShadow = true;
+      leftWall.receiveShadow = true;
+      group.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, shopH, shopD), wallMat);
+      rightWall.position.set(shopW / 2 - 0.2, shopH / 2, 0);
+      rightWall.castShadow = true;
+      rightWall.receiveShadow = true;
+      group.add(rightWall);
+
+      // 前牆左、右、上方
+      const frontLeftWall = new THREE.Mesh(new THREE.BoxGeometry(sideWallW, shopH, 0.4), wallMat);
+      frontLeftWall.position.set(-(doorWidth / 2 + sideWallW / 2), shopH / 2, shopD / 2 - 0.2);
+      frontLeftWall.castShadow = true;
+      group.add(frontLeftWall);
+
+      const frontRightWall = new THREE.Mesh(new THREE.BoxGeometry(sideWallW, shopH, 0.4), wallMat);
+      frontRightWall.position.set(doorWidth / 2 + sideWallW / 2, shopH / 2, shopD / 2 - 0.2);
+      frontRightWall.castShadow = true;
+      group.add(frontRightWall);
+
+      const lintelH = shopH - doorHeight;
+      const frontTopWall = new THREE.Mesh(new THREE.BoxGeometry(doorWidth, lintelH, 0.4), wallMat);
+      frontTopWall.position.set(0, doorHeight + lintelH / 2, shopD / 2 - 0.2);
+      frontTopWall.castShadow = true;
+      group.add(frontTopWall);
+
+      // 屋頂
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(shopW + 0.8, 0.8, shopD + 0.8), roofMat);
+      roof.position.set(0, shopH + 0.4, 0);
+      roof.castShadow = true;
+      group.add(roof);
+
+      // 屋頂霓虹招牌
+      const signTexture = createNeonSignTexture(signText, signBorder, signTextColor, signGlow);
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(6.2, 1.5, 0.35),
+        new THREE.MeshStandardMaterial({
+          map: signTexture,
+          emissiveMap: signTexture,
+          emissive: new THREE.Color(signGlow),
+          emissiveIntensity: 0.55,
+          roughness: 0.3
+        })
+      );
+      signBoard.position.set(0, shopH + 1.55, shopD / 2 - 0.3);
+      signBoard.castShadow = true;
+      group.add(signBoard);
+
+      // 門的轉軸（pivot 放在門左邊緣）
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(-doorWidth / 2, 0, shopD / 2 - 0.2);
+      group.add(doorPivot);
+
+      const doorPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(doorWidth, doorHeight, 0.16),
+        new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.4 })
+      );
+      doorPanel.position.set(doorWidth / 2, doorHeight / 2, 0);
+      doorPanel.castShadow = true;
+      doorPivot.add(doorPanel);
+
+      const knob = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xffe066, metalness: 0.4, roughness: 0.2 })
+      );
+      knob.position.set(doorWidth - 0.25, 1.15, 0.14);
+      doorPivot.add(knob);
+
+      // 商店碰撞箱（留出門前通道）
+      addBoxCollider(x - (doorWidth / 2 + sideWallW / 2), z + shopD / 2 - 0.2, sideWallW, 0.6);
+      addBoxCollider(x + (doorWidth / 2 + sideWallW / 2), z + shopD / 2 - 0.2, sideWallW, 0.6);
+      addBoxCollider(x, z - shopD / 2 + 0.2, shopW, 0.6);
+      addBoxCollider(x - shopW / 2 + 0.2, z, 0.6, shopD);
+      addBoxCollider(x + shopW / 2 - 0.2, z, 0.6, shopD);
+
+      shops.push({
+        name,
+        x,
+        z,
+        shopD,
+        doorPivot,
+        doorTargetAngle: 0,
+        doorWorldPos: new THREE.Vector3(x, 0, z + shopD / 2 + 0.3),
+        targetUrl,
+        totalScore
+      });
+    }
+
+    // 商店 A：CANDY甜點店（淺藍色大房子、霓虹粉紅字，進入玩 game/index.html）
+    createEnterableShop({
+      name: "CANDY甜點店",
+      x: -9.5,
+      z: -8.5,
+      wallColor: 0x8fd8ff,
+      roofColor: 0xff66c4,
+      doorColor: 0xffb6e6,
+      signText: "CANDY甜點店",
+      signBorder: "#ff4fd8",
+      signTextColor: "#ff85e4",
+      signGlow: "#ff2ec4",
+      targetUrl: "game/index.html",
+      totalScore: 3
+    });
+
+    // 商店 B：棒棒糖店（紅白配色大房子、霓虹藍色字，進入玩 math/index.html）
+    createEnterableShop({
+      name: "棒棒糖店",
+      x: 9.5,
+      z: -8.5,
+      wallColor: 0xffffff,
+      roofColor: 0xff3b5c,
+      doorColor: 0xff5e78,
+      signText: "棒棒糖店",
+      signBorder: "#33b8ff",
+      signTextColor: "#80d8ff",
+      signGlow: "#0099ff",
+      targetUrl: "math/index.html",
+      totalScore: 5
+    });
+
+    // =========================================================
+    // 6. 建立 4 棟顏色不同的造型房子
+    //    - 房子 1：方塊加糖果形狀屋頂
+    //    - 房子 2：多邊形方塊與圓形屋頂
+    //    - 房子 3：棒棒糖形狀的房子
+    //    - 房子 4：拐杖糖形狀的房子
+    // =========================================================
+
+    // 房子 1：黃色方塊 + 螺旋糖果形狀屋頂
+    const h1X = -10.5, h1Z = 8.5;
+    const house1 = new THREE.Group();
+    house1.position.set(h1X, 0, h1Z);
+    const h1Body = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 3.0, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.6 })
+    );
+    h1Body.position.y = 1.5;
+    h1Body.castShadow = true;
+    const candyRoof1 = new THREE.Mesh(
+      new THREE.TorusGeometry(1.5, 0.55, 16, 28),
+      new THREE.MeshStandardMaterial({ color: 0xff5c8a, roughness: 0.4 })
+    );
+    candyRoof1.rotation.x = Math.PI / 2;
+    candyRoof1.position.y = 3.2;
+    candyRoof1.castShadow = true;
+    const candyRoof2 = new THREE.Mesh(
+      new THREE.SphereGeometry(1.0, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+    );
+    candyRoof2.position.y = 3.5;
+    house1.add(h1Body, candyRoof1, candyRoof2);
+    scene.add(house1);
+    addBoxCollider(h1X, h1Z, 4.4, 4.4);
+
+    // 房子 2：薄荷綠多邊形方塊（六角柱）+ 紫色圓形屋頂
+    const h2X = 10.5, h2Z = 8.5;
+    const house2 = new THREE.Group();
+    house2.position.set(h2X, 0, h2Z);
+    const h2Body = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.5, 2.5, 3.0, 6),
+      new THREE.MeshStandardMaterial({ color: 0x8ef0c8, roughness: 0.6 })
+    );
+    h2Body.position.y = 1.5;
+    h2Body.castShadow = true;
+    const h2Roof = new THREE.Mesh(
+      new THREE.SphereGeometry(2.65, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0xb39ddb, roughness: 0.5 })
+    );
+    h2Roof.position.y = 3.0;
+    h2Roof.castShadow = true;
+    house2.add(h2Body, h2Roof);
+    scene.add(house2);
+    addBoxCollider(h2X, h2Z, 4.8, 4.8);
+
+    // 房子 3：棒棒糖形狀的房子（白色粗棒 + 彩色大圓盤糖果屋身）
+    const h3X = -15.5, h3Z = -0.5;
+    const house3 = new THREE.Group();
+    house3.position.set(h3X, 0, h3Z);
+    const stick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.55, 2.8, 12),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 })
+    );
+    stick.position.y = 1.4;
+    stick.castShadow = true;
+    const popHead = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 2.2, 1.1, 24),
+      new THREE.MeshStandardMaterial({ color: 0xff85c0, roughness: 0.35 })
+    );
+    popHead.rotation.z = Math.PI / 2;
+    popHead.position.y = 3.8;
+    popHead.castShadow = true;
+    const popRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.5, 0.25, 12, 24),
+      new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.3 })
+    );
+    popRing.rotation.y = Math.PI / 2;
+    popRing.position.set(0.56, 3.8, 0);
+    house3.add(stick, popHead, popRing);
+    scene.add(house3);
+    addBoxCollider(h3X, h3Z, 3.0, 3.2);
+
+    // 房子 4：拐杖糖形狀的房子（用 CatmullRomCurve3 + TubeGeometry 彎成拐杖糖）
+    const h4X = 15.5, h4Z = -0.5;
+    const house4 = new THREE.Group();
+    house4.position.set(h4X, 0, h4Z);
+    const caneCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 3.4, 0),
+      new THREE.Vector3(0.4, 4.7, 0),
+      new THREE.Vector3(1.5, 4.7, 0),
+      new THREE.Vector3(1.9, 3.6, 0)
+    ]);
+    const caneGeo = new THREE.TubeGeometry(caneCurve, 28, 0.65, 14, false);
+    const caneMesh = new THREE.Mesh(
+      caneGeo,
+      new THREE.MeshStandardMaterial({ color: 0xff3b5c, roughness: 0.4 })
+    );
+    caneMesh.castShadow = true;
+    // 拐杖糖白色裝飾環
+    for (let i = 0; i < 4; i++) {
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(0.67, 0.14, 10, 18),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 })
+      );
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.7 + i * 0.8;
+      house4.add(band);
+    }
+    house4.add(caneMesh);
+    scene.add(house4);
+    addBoxCollider(h4X + 0.5, h4Z, 3.2, 2.2);
+
+    // =========================================================
+    // 7. 建立多棵不同顏色的糖果樹
+    // =========================================================
+    const treeConfigs = [
+      { x: -16, z: -15, crownColor: 0xff69b4, type: "cone" },
+      { x: -4, z: -16, crownColor: 0x7be0ad, type: "sphere" },
+      { x: 4, z: -16, crownColor: 0xffd166, type: "dodeca" },
+      { x: 16, z: -15, crownColor: 0xa0c4ff, type: "sphere" },
+      { x: 4, z: 16, crownColor: 0xb8f2e6, type: "dodeca" },
+      { x: -4, z: 16, crownColor: 0xffb5a7, type: "sphere" },
+      { x: 16, z: 15, crownColor: 0xffccd5, type: "cone" },
+      { x: -16, z: 15, crownColor: 0xa8e6cf, type: "dodeca" }
+    ];
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8d5b4c, roughness: 0.8 });
+
+    treeConfigs.forEach((cfg) => {
+      const tree = new THREE.Group();
+      tree.position.set(cfg.x, 0, cfg.z);
+
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 1.6, 8), trunkMat);
+      trunk.position.y = 0.8;
+      trunk.castShadow = true;
+      tree.add(trunk);
+
+      let crownGeo;
+      if (cfg.type === "cone") {
+        crownGeo = new THREE.ConeGeometry(1.45, 2.7, 10);
+      } else if (cfg.type === "dodeca") {
+        crownGeo = new THREE.DodecahedronGeometry(1.35, 0);
+      } else {
+        crownGeo = new THREE.SphereGeometry(1.35, 16, 14);
+      }
+
+      const crown = new THREE.Mesh(
+        crownGeo,
+        new THREE.MeshStandardMaterial({ color: cfg.crownColor, roughness: 0.6 })
+      );
+      crown.position.y = 2.55;
+      crown.castShadow = true;
+      tree.add(crown);
+
+      scene.add(tree);
+      addBoxCollider(cfg.x, cfg.z, 1.4, 1.4);
+    });
+
+    // =========================================================
+    // 8. 建立主角（方塊身體、球形頭、圓柱手腳、藍色帽子）與隨行兔子
+    // =========================================================
+    const playerGroup = new THREE.Group();
+    playerGroup.position.set(0, 0, 5.5);
+    scene.add(playerGroup);
+
+    const playerRig = new THREE.Group();
+    playerGroup.add(playerRig);
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe0bd, roughness: 0.6 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xffb3d9, roughness: 0.5 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x5c6bc0, roughness: 0.6 });
+    const blueHatMat = new THREE.MeshStandardMaterial({ color: 0x2979ff, roughness: 0.4 });
+
+    // 方塊身體
+    const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.0, 0.55), shirtMat);
+    bodyMesh.position.y = 1.25;
+    bodyMesh.castShadow = true;
+    playerRig.add(bodyMesh);
+
+    // 球形頭
+    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.48, 20, 18), skinMat);
+    headMesh.position.y = 2.22;
+    headMesh.castShadow = true;
+    playerRig.add(headMesh);
+
+    // 藍色帽子（帽沿圓盤 + 帽頂半球）
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.08, 20), blueHatMat);
+    hatBrim.position.y = 2.55;
+    hatBrim.castShadow = true;
+    const hatTop = new THREE.Mesh(new THREE.SphereGeometry(0.47, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), blueHatMat);
+    hatTop.position.y = 2.56;
+    hatTop.castShadow = true;
+    playerRig.add(hatBrim, hatTop);
+
+    // 左右圓柱手臂（pivot 在肩膀）
+    const armGeo = new THREE.CylinderGeometry(0.14, 0.13, 0.75, 12);
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(-0.58, 1.65, 0);
+    const leftArmMesh = new THREE.Mesh(armGeo, skinMat);
+    leftArmMesh.position.y = -0.32;
+    leftArmMesh.castShadow = true;
+    leftArmPivot.add(leftArmMesh);
+    playerRig.add(leftArmPivot);
+
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0.58, 1.65, 0);
+    const rightArmMesh = new THREE.Mesh(armGeo, skinMat);
+    rightArmMesh.position.y = -0.32;
+    rightArmMesh.castShadow = true;
+    rightArmPivot.add(rightArmMesh);
+    playerRig.add(rightArmPivot);
+
+    // 左右圓柱腿（pivot 在臀部）
+    const legGeo = new THREE.CylinderGeometry(0.16, 0.15, 0.75, 12);
+    const leftLegPivot = new THREE.Group();
+    leftLegPivot.position.set(-0.22, 0.75, 0);
+    const leftLegMesh = new THREE.Mesh(legGeo, pantsMat);
+    leftLegMesh.position.y = -0.375;
+    leftLegMesh.castShadow = true;
+    leftLegPivot.add(leftLegMesh);
+    playerRig.add(leftLegPivot);
+
+    const rightLegPivot = new THREE.Group();
+    rightLegPivot.position.set(0.22, 0.75, 0);
+    const rightLegMesh = new THREE.Mesh(legGeo, pantsMat);
+    rightLegMesh.position.y = -0.375;
+    rightLegMesh.castShadow = true;
+    rightLegPivot.add(rightLegMesh);
+    playerRig.add(rightLegPivot);
+
+    // 隨行的小兔子（長耳朵、圓尾巴、白色身體）
+    const rabbitGroup = new THREE.Group();
+    rabbitGroup.position.set(1.15, 0, 6.2);
+    const rabbitMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+    const rabbitPinkMat = new THREE.MeshStandardMaterial({ color: 0xffa6c9, roughness: 0.5 });
+
+    const rBody = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), rabbitMat);
+    rBody.position.y = 0.3;
+    rBody.scale.set(0.9, 0.85, 1.2);
+    rBody.castShadow = true;
+
+    const rHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), rabbitMat);
+    rHead.position.set(0, 0.62, 0.25);
+    rHead.castShadow = true;
+
+    const earGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.48, 10);
+    const leftEar = new THREE.Mesh(earGeo, rabbitPinkMat);
+    leftEar.position.set(-0.12, 0.98, 0.22);
+    leftEar.rotation.z = 0.12;
+    const rightEar = new THREE.Mesh(earGeo, rabbitPinkMat);
+    rightEar.position.set(0.12, 0.98, 0.22);
+    rightEar.rotation.z = -0.12;
+
+    const rTail = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), rabbitMat);
+    rTail.position.set(0, 0.28, -0.38);
+
+    rabbitGroup.add(rBody, rHead, leftEar, rightEar, rTail);
+    scene.add(rabbitGroup);
+
+    // =========================================================
+    // 9. 小鎮居民（在道路上來回散步並擺動手腳）
+    // =========================================================
+    const npcs = [];
+    const npcColors = [0xff8a80, 0xffd180, 0xa7ffeb, 0x80d8ff, 0xea80fc, 0xccff90, 0xff9e80, 0x8c9eff];
+
+    for (let i = 0; i < 8; i++) {
+      const npc = new THREE.Group();
+      const shirtColor = npcColors[i % npcColors.length];
+      const npcBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.85, 0.45),
+        new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.6 })
+      );
+      npcBody.position.y = 1.05;
+      npcBody.castShadow = true;
+
+      const npcHead = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), skinMat);
+      npcHead.position.y = 1.8;
+      npcHead.castShadow = true;
+
+      const npcLLeg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.11, 0.6, 8),
+        pantsMat
+      );
+      npcLLeg.position.set(-0.16, 0.3, 0);
+
+      const npcRLeg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.11, 0.6, 8),
+        pantsMat
+      );
+      npcRLeg.position.set(0.16, 0.3, 0);
+
+      npc.add(npcBody, npcHead, npcLLeg, npcRLeg);
+
+      const isEW = i % 2 === 0;
+      const laneOffset = i % 4 < 2 ? -1.2 : 1.2;
+      const startPos = -14 + (i * 3.8);
+      if (isEW) {
+        npc.position.set(startPos, 0, laneOffset);
+      } else {
+        npc.position.set(laneOffset, 0, startPos);
+      }
+
+      scene.add(npc);
+      npcs.push({
+        group: npc,
+        leftLeg: npcLLeg,
+        rightLeg: npcRLeg,
+        isEW,
+        dir: i % 4 < 2 ? 1 : -1,
+        speed: 1.8 + (i % 3) * 0.5,
+        phase: i * 1.1
+      });
+    }
+
+    // =========================================================
+    // 10. 滑鼠控制視角變數與事件監聽
+    // =========================================================
+    let camYaw = 0;       // 左右旋轉角度（弧度）
+    let camPitch = 0.58;  // 上下俯仰角度（弧度）
+    const CAM_DIST = 12.2;
+    let lastMouseX = null;
+    let lastMouseY = null;
+
+    window.addEventListener("mousemove", (e) => {
+      // 遊戲視窗開啟時不轉動 3D 相機
+      if (isInGame) {
+        lastMouseX = null;
+        lastMouseY = null;
+        return;
+      }
+
+      if (lastMouseX === null || lastMouseY === null) {
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        return;
+      }
+
+      const dx = e.clientX - lastMouseX;
+      const dy = e.clientY - lastMouseY;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+
+      // 滑鼠左右移動調整水平視角、上下移動調整俯仰角
+      const sensitivity = 0.0045;
+      camYaw -= dx * sensitivity;
+      camPitch = Math.max(0.18, Math.min(1.22, camPitch + dy * sensitivity));
+    });
+
+    // 滑鼠離開視窗時重設前一次座標，避免再進入時視角突跳
+    window.addEventListener("mouseleave", () => {
+      lastMouseX = null;
+      lastMouseY = null;
+    });
+
+    // =========================================================
+    // 11. 輸入狀態（鍵盤方向鍵/WASD/E + 手機觸控按鈕）
+    // =========================================================
+    const keys = { up: false, down: false, left: false, right: false };
+
+    let isEnteringShop = false;
+    let isInGame = false;
+    let isExitingShop = false;
+    let activeShop = null;
+    let walkCycle = 0;
+    let celebrateTimer = 0;
+    let bannerTimeoutId = null;
+
+    function canControlPlayer() {
+      return !isEnteringShop && !isInGame && !isExitingShop;
+    }
+
+    function getNearbyShop() {
+      for (const s of shops) {
+        if (playerGroup.position.distanceTo(s.doorWorldPos) <= 2.0) {
+          return s;
+        }
+      }
+      return null;
+    }
+
+    function triggerInteractE() {
+      if (!canControlPlayer()) return;
+      const nearby = getNearbyShop();
+      if (nearby) {
+        activeShop = nearby;
+        startEnterShopSequence(nearby);
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (isInGame) return;
+      const code = e.code;
+      if (code === "ArrowUp" || code === "KeyW") keys.up = true;
+      if (code === "ArrowDown" || code === "KeyS") keys.down = true;
+      if (code === "ArrowLeft" || code === "KeyA") keys.left = true;
+      if (code === "ArrowRight" || code === "KeyD") keys.right = true;
+      if (code === "KeyE") {
+        e.preventDefault();
+        triggerInteractE();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      const code = e.code;
+      if (code === "ArrowUp" || code === "KeyW") keys.up = false;
+      if (code === "ArrowDown" || code === "KeyS") keys.down = false;
+      if (code === "ArrowLeft" || code === "KeyA") keys.left = false;
+      if (code === "ArrowRight" || code === "KeyD") keys.right = false;
+    });
+
+    function bindHoldButton(btnId, keyName) {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      const press = (ev) => {
+        ev.preventDefault();
+        keys[keyName] = true;
+        btn.classList.add("pressed");
+      };
+      const release = (ev) => {
+        ev.preventDefault();
+        keys[keyName] = false;
+        btn.classList.remove("pressed");
+      };
+      btn.addEventListener("pointerdown", press);
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointerleave", release);
+      btn.addEventListener("pointercancel", release);
+    }
+
+    bindHoldButton("btn-up", "up");
+    bindHoldButton("btn-down", "down");
+    bindHoldButton("btn-left", "left");
+    bindHoldButton("btn-right", "right");
+
+    const btnE = document.getElementById("btn-e");
+    btnE.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      btnE.classList.add("pressed");
+      triggerInteractE();
+    });
+    btnE.addEventListener("pointerup", () => btnE.classList.remove("pressed"));
+    btnE.addEventListener("pointerleave", () => btnE.classList.remove("pressed"));
+
+    // =========================================================
+    // 12. 碰撞檢測
+    // =========================================================
+    const PLAYER_RADIUS = 0.55;
+    const PLAYABLE_LIMIT = HALF_TOWN - 1.0;
+
+    function isPositionBlocked(x, z) {
+      if (x < -PLAYABLE_LIMIT || x > PLAYABLE_LIMIT || z < -PLAYABLE_LIMIT || z > PLAYABLE_LIMIT) {
+        return true;
+      }
+      for (const box of colliders) {
+        const closestX = Math.max(box.minX, Math.min(x, box.maxX));
+        const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
+        const dx = x - closestX;
+        const dz = z - closestZ;
+        if (dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // =========================================================
+    // 13. 開門 → 走進店內 → 畫面變黑 → 載入對應頁面
+    // =========================================================
+    function startEnterShopSequence(shop) {
+      isEnteringShop = true;
+      keys.up = keys.down = keys.left = keys.right = false;
+      promptEl.classList.remove("show");
+
+      shop.doorTargetAngle = -Math.PI * 0.48;
+
+      setTimeout(() => {
+        const targetInsideX = shop.x;
+        const targetInsideZ = shop.z + shop.shopD / 2 - 1.1;
+
+        const walkInInterval = setInterval(() => {
+          const dx = targetInsideX - playerGroup.position.x;
+          const dz = targetInsideZ - playerGroup.position.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist > 0.12) {
+            playerGroup.position.x += (dx / dist) * 0.12;
+            playerGroup.position.z += (dz / dist) * 0.12;
+            playerGroup.rotation.y = Math.atan2(dx, dz);
+            walkCycle += 0.35;
+          } else {
+            clearInterval(walkInInterval);
+            fadeOverlayEl.classList.add("active");
+
+            setTimeout(() => {
+              isEnteringShop = false;
+              isInGame = true;
+              gameIframeEl.classList.add("visible");
+              gameIframeEl.src = shop.targetUrl;
+              gameIframeEl.onload = () => {
+                try {
+                  gameIframeEl.contentWindow.focus();
+                } catch (_) {}
+              };
+            }, 480);
+          }
+        }, 16);
+      }, 320);
+    }
+
+    // =========================================================
+    // 14. 接收 postMessage { type: "game-cleared", score } 回到小鎮慶祝
+    // =========================================================
+    window.addEventListener("message", (event) => {
+      const data = event.data;
+      if (!data || data.type !== "game-cleared") return;
+
+      const shop = activeShop || shops[0];
+      const score = typeof data.score === "number" ? data.score : 0;
+
+      isInGame = false;
+      gameIframeEl.classList.remove("visible");
+      gameIframeEl.src = "about:blank";
+      fadeOverlayEl.classList.remove("active");
+
+      playerGroup.position.set(shop.x, 0, shop.z + shop.shopD / 2 - 0.7);
+      playerGroup.rotation.y = 0;
+      shop.doorTargetAngle = -Math.PI * 0.48;
+
+      clearBannerEl.textContent = `闖關完成！得分 ${score} / ${shop.totalScore}`;
+      clearBannerEl.classList.add("show");
+      if (bannerTimeoutId) clearTimeout(bannerTimeoutId);
+      bannerTimeoutId = setTimeout(() => {
+        clearBannerEl.classList.remove("show");
+      }, 4200);
+
+      isExitingShop = true;
+      celebrateTimer = 0;
+
+      const exitTargetZ = shop.z + shop.shopD / 2 + 2.2;
+      const runOutInterval = setInterval(() => {
+        if (playerGroup.position.z < exitTargetZ) {
+          playerGroup.position.z += 0.14;
+          walkCycle += 0.4;
+        } else {
+          clearInterval(runOutInterval);
+          celebrateTimer = 1.1;
+          setTimeout(() => {
+            isExitingShop = false;
+            leftArmPivot.rotation.x = 0;
+            rightArmPivot.rotation.x = 0;
+            playerRig.position.y = 0;
+            shop.doorTargetAngle = 0;
+          }, 1100);
+        }
+      }, 16);
+    });
+
+    // =========================================================
+    // 15. 主動畫迴圈
+    // =========================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // 1. 所有商店門平滑開關
+      for (const s of shops) {
+        s.doorPivot.rotation.y += (s.doorTargetAngle - s.doorPivot.rotation.y) * Math.min(1, dt * 8);
+      }
+
+      // 2. 更新小鎮居民散步動畫
+      for (const n of npcs) {
+        n.phase += dt * 7;
+        if (n.isEW) {
+          n.group.position.x += n.dir * n.speed * dt;
+          if (n.group.position.x > 16) n.dir = -1;
+          if (n.group.position.x < -16) n.dir = 1;
+          n.group.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        } else {
+          n.group.position.z += n.dir * n.speed * dt;
+          if (n.group.position.z > 16) n.dir = -1;
+          if (n.group.position.z < -16) n.dir = 1;
+          n.group.rotation.y = n.dir > 0 ? 0 : Math.PI;
+        }
+        const legSwing = Math.sin(n.phase) * 0.45;
+        n.leftLeg.rotation.x = legSwing;
+        n.rightLeg.rotation.x = -legSwing;
+      }
+
+      // 3. 主角移動與轉向
+      let inputX = 0;
+      let inputZ = 0;
+      if (canControlPlayer()) {
+        if (keys.up) inputZ -= 1;
+        if (keys.down) inputZ += 1;
+        if (keys.left) inputX -= 1;
+        if (keys.right) inputX += 1;
+      }
+
+      const isMovingManually = inputX !== 0 || inputZ !== 0;
+
+      if (isMovingManually) {
+        const len = Math.hypot(inputX, inputZ);
+        const nx = inputX / len;
+        const nz = inputZ / len;
+
+        // 依目前滑鼠相機角度計算世界座標的前後左右移動方向
+        const moveX = nx * Math.cos(camYaw) + nz * Math.sin(camYaw);
+        const moveZ = -nx * Math.sin(camYaw) + nz * Math.cos(camYaw);
+
+        const speed = 6.5;
+        const nextX = playerGroup.position.x + moveX * speed * dt;
+        const nextZ = playerGroup.position.z + moveZ * speed * dt;
+
+        if (!isPositionBlocked(nextX, playerGroup.position.z)) {
+          playerGroup.position.x = nextX;
+        }
+        if (!isPositionBlocked(playerGroup.position.x, nextZ)) {
+          playerGroup.position.z = nextZ;
+        }
+
+        playerGroup.rotation.y = Math.atan2(moveX, moveZ);
+        walkCycle += dt * 11;
+      }
+
+      // 4. 手腳擺動或慶祝跳躍舉手
+      if (isExitingShop && celebrateTimer > 0) {
+        celebrateTimer = Math.max(0, celebrateTimer - dt);
+        const progress = 1 - celebrateTimer / 1.1;
+        playerRig.position.y = Math.sin(progress * Math.PI) * 1.15;
+        leftArmPivot.rotation.x = -Math.PI * 0.85;
+        rightArmPivot.rotation.x = -Math.PI * 0.85;
+        leftLegPivot.rotation.x = 0.25;
+        rightLegPivot.rotation.x = -0.25;
+      } else if (isMovingManually || isEnteringShop || isExitingShop) {
+        playerRig.position.y = Math.abs(Math.sin(walkCycle)) * 0.08;
+        const swing = Math.sin(walkCycle) * 0.7;
+        leftArmPivot.rotation.x = swing;
+        rightArmPivot.rotation.x = -swing;
+        leftLegPivot.rotation.x = -swing * 0.85;
+        rightLegPivot.rotation.x = swing * 0.85;
+      } else {
+        playerRig.position.y *= 0.8;
+        leftArmPivot.rotation.x *= 0.8;
+        rightArmPivot.rotation.x *= 0.8;
+        leftLegPivot.rotation.x *= 0.8;
+        rightLegPivot.rotation.x *= 0.8;
+      }
+
+      // 5. 隨行兔子平滑跟隨主角
+      const behindOffset = new THREE.Vector3(0.95, 0, 1.1).applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        playerGroup.rotation.y
+      );
+      const desiredRabbitX = playerGroup.position.x + behindOffset.x;
+      const desiredRabbitZ = playerGroup.position.z + behindOffset.z;
+      const rDx = desiredRabbitX - rabbitGroup.position.x;
+      const rDz = desiredRabbitZ - rabbitGroup.position.z;
+      rabbitGroup.position.x += rDx * Math.min(1, dt * 5);
+      rabbitGroup.position.z += rDz * Math.min(1, dt * 5);
+      if (Math.hypot(rDx, rDz) > 0.02) {
+        rabbitGroup.rotation.y = Math.atan2(rDx, rDz);
+        rabbitGroup.position.y = Math.abs(Math.sin(walkCycle * 1.3)) * 0.22;
+      } else {
+        rabbitGroup.position.y *= 0.85;
+      }
+
+      // 6. 靠近任一商店門口 2 公尺內顯示「按 E 開門」
+      const nearby = getNearbyShop();
+      if (canControlPlayer() && nearby) {
+        promptEl.textContent = `按 E 開門（${nearby.name}）`;
+        promptEl.classList.add("show");
+      } else {
+        promptEl.classList.remove("show");
+      }
+
+      // 7. 相機依滑鼠水平／垂直角度繞著主角後上方跟隨
+      const horizDist = Math.cos(camPitch) * CAM_DIST;
+      const camDesiredPos = new THREE.Vector3(
+        playerGroup.position.x + Math.sin(camYaw) * horizDist,
+        playerGroup.position.y + 1.4 + Math.sin(camPitch) * CAM_DIST,
+        playerGroup.position.z + Math.cos(camYaw) * horizDist
+      );
+      camera.position.lerp(camDesiredPos, Math.min(1, dt * 8));
+      camera.lookAt(
+        playerGroup.position.x,
+        playerGroup.position.y + 1.4,
+        playerGroup.position.z
+      );
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    // 視窗大小改變時自動更新相機與渲染器比例
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
